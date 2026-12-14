@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Timed Secret</h1>
+<p class="sub">Share a secret that disappears. Fresh as fruit.</p>
+
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+<form method="post" action="{{ url_for('create') }}">
+  <label for="content">Your secret text</label>
+  <textarea id="content" name="content" maxlength="100000" placeholder="Type or paste your secret here..." required></textarea>
+
+  <label for="password">Password (required by the recipient to view)</label>
+  <input type="password" id="password" name="password" placeholder="Choose a password" required>
+
+  <fieldset>
+    <legend>When should it be deleted?</legend>
+    <label><input type="radio" name="mode" value="once" checked> After it is read once</label>
+    <label><input type="radio" name="mode" value="time"> At a chosen date and time</label>
+    <div id="expires-wrap" class="hidden">
+      <input type="datetime-local" id="expires_at" name="expires_at">
+    </div>
+    <label><input type="radio" name="mode" value="never"> Never (keep until manually deleted)</label>
+  </fieldset>
+
+  <button type="submit">Create secret links</button>
+</form>
+
+<script>
+  const radios = document.querySelectorAll('input[name="mode"]');
+  const wrap = document.getElementById('expires-wrap');
+  radios.forEach(r => r.addEventListener('change', () => {
+    wrap.classList.toggle('hidden', document.querySelector('input[name="mode"]:checked').value !== 'time');
+  }));
+</script>
+{% endblock %}

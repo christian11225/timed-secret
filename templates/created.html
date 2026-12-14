@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Your secret is ready</h1>
+<p class="sub">Two links were created. Keep them safe — they cannot be recovered.</p>
+
+<div class="linkbox">
+  <div class="lbl">1. Your status link (for you only — see if it was opened)</div>
+  <input type="text" readonly value="{{ status_url }}" onclick="this.select()">
+</div>
+
+<div class="linkbox">
+  <div class="lbl">2. Share link (send this to the recipient)</div>
+  <input type="text" readonly value="{{ share_url }}" onclick="this.select()">
+</div>
+
+<p class="note">
+  {% if mode == 'once' %}This secret will be deleted after it is read once.
+  {% elif mode == 'time' %}This secret will be deleted at {{ expires_at }}.
+  {% else %}This secret will never be deleted automatically.{% endif %}
+  The recipient must enter the password you chose before the text is shown.
+</p>
+
+<a class="btn kiwi" href="{{ url_for('index') }}">Create another secret</a>
+{% endblock %}

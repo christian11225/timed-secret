@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>This secret is gone</h1>
+<p class="sub">It was already read, expired, or never existed. Nothing to see here.</p>
+<a class="btn" href="{{ url_for('index') }}">Create your own secret</a>
+{% endblock %}

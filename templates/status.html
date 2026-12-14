@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Secret status</h1>
+
+{% if state == 'waiting' %}
+  <p><span class="pill waiting">Waiting</span></p>
+  <p class="note">This secret has not been opened yet. Created at {{ created_at }}.</p>
+{% elif state == 'opened' %}
+  <p><span class="pill opened">Opened</span></p>
+  <p class="note">This secret was opened at {{ opened_at }}.</p>
+{% elif state == 'expired' %}
+  <p><span class="pill expired">Expired</span></p>
+  <p class="note">This secret expired at {{ expires_at }} and was deleted.</p>
+{% else %}
+  <p><span class="pill not_found">Not found</span></p>
+  <p class="note">This secret does not exist (anymore).</p>
+{% endif %}
+
+{% if mode == 'time' and expires_at and state == 'waiting' %}
+  <p class="note">Scheduled deletion: {{ expires_at }}.</p>
+{% endif %}
+
+<a class="btn blueberry" href="{{ url_for('index') }}">Create a new secret</a>
+{% endblock %}

@@ -1,0 +1,9 @@
+services:
+  ots:
+    build: .
+    container_name: onetimesecret
+    ports:
+      - "80:80"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

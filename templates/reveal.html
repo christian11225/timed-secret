@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Enter the password</h1>
+<p class="sub">The sender chose a password. Only with it can you open the secret.</p>
+
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+<form method="post" action="{{ url_for('reveal', sid=sid) }}">
+  <label for="password">Password</label>
+  <input type="password" id="password" name="password" placeholder="Password" required autofocus>
+  <button type="submit">Unlock secret</button>
+</form>
+{% endblock %}
