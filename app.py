@@ -5,15 +5,15 @@ import threading
 import time
 from datetime import datetime
 
-from flask import Flask, abort, render_template, request, url_for
+from flask import Flask, jsonify, render_template, request, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
-from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 DB_PATH = os.environ.get("DB_PATH", "/data/secrets.db")
-MAX_CONTENT = 100_000
+# Ciphertext is base64 (AES-GCM adds a 16-byte tag); allow generous input.
+MAX_DATA = 500_000
 
 MODE_ONCE = "once"    # delete after first successful read
 MODE_TIME = "time"    # delete after a chosen moment
@@ -32,8 +32,9 @@ def init_db():
         """
         CREATE TABLE IF NOT EXISTS secrets (
             id TEXT PRIMARY KEY,
-            content TEXT NOT NULL,
-            password_hash TEXT NOT NULL,
+            data TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            iv TEXT NOT NULL,
             mode TEXT NOT NULL,
             created_at TEXT NOT NULL,
             expires_at TEXT,
@@ -46,14 +47,14 @@ def init_db():
 
 
 def sweep_expired():
-    """Periodically wipe content of time-expired secrets (hygiene)."""
+    """Periodically wipe ciphertext of time-expired secrets (hygiene)."""
     while True:
         time.sleep(60)
         now = datetime.now().isoformat(timespec="seconds")
         con = get_db()
         con.execute(
-            "UPDATE secrets SET content = '' "
-            "WHERE mode = ? AND expires_at IS NOT NULL AND expires_at <= ? AND content != ''",
+            "UPDATE secrets SET data = '', salt = '', iv = '' "
+            "WHERE mode = ? AND expires_at IS NOT NULL AND expires_at <= ? AND data != ''",
             (MODE_TIME, now),
         )
         con.commit()
@@ -68,8 +69,8 @@ def load_secret(sid):
 
 
 def is_available(row):
-    """A secret is available if it exists and is not yet read (once) or expired (time)."""
-    if row is None or row["content"] == "":
+    """Available if it exists and is not yet read (once) or expired (time)."""
+    if row is None or row["data"] == "":
         return False
     if row["mode"] == MODE_ONCE and row["opened_at"]:
         return False
@@ -80,7 +81,6 @@ def is_available(row):
 
 
 def status_of(row):
-    """Human-readable status for the uploader's status link."""
     if row is None:
         return "not_found"
     if row["mode"] == MODE_ONCE and row["opened_at"]:
@@ -99,17 +99,16 @@ def index():
 
 @app.route("/create", methods=["POST"])
 def create():
-    content = (request.form.get("content") or "").strip()
-    password = request.form.get("password") or ""
+    data = (request.form.get("data") or "").strip()
+    salt = (request.form.get("salt") or "").strip()
+    iv = (request.form.get("iv") or "").strip()
     mode = request.form.get("mode") or MODE_ONCE
     expires_at = None
 
-    if not content:
-        return render_template("index.html", error="Please enter some text."), 400
-    if len(content) > MAX_CONTENT:
-        return render_template("index.html", error=f"Text is too long (max {MAX_CONTENT} characters)."), 400
-    if not password:
-        return render_template("index.html", error="Please choose a password."), 400
+    if not data or not salt or not iv:
+        return render_template("index.html", error="Something went wrong — please try again."), 400
+    if len(data) > MAX_DATA:
+        return render_template("index.html", error="Text is too long."), 400
     if mode not in (MODE_ONCE, MODE_TIME, MODE_NEVER):
         mode = MODE_ONCE
     if mode == MODE_TIME:
@@ -124,8 +123,8 @@ def create():
     sid = secrets.token_urlsafe(12)
     con = get_db()
     con.execute(
-        "INSERT INTO secrets (id, content, password_hash, mode, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
-        (sid, content, generate_password_hash(password), mode, datetime.now().isoformat(timespec="seconds"), expires_at),
+        "INSERT INTO secrets (id, data, salt, iv, mode, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (sid, data, salt, iv, mode, datetime.now().isoformat(timespec="seconds"), expires_at),
     )
     con.commit()
     con.close()
@@ -161,34 +160,41 @@ def share(sid):
     return render_template("share.html", sid=sid)
 
 
-@app.route("/share/<sid>/reveal", methods=["GET", "POST"])
+@app.route("/share/<sid>/data")
+def share_data(sid):
+    """Returns only the ciphertext material — the server never sees the key."""
+    row = load_secret(sid)
+    if not is_available(row):
+        return jsonify({"error": "gone"}), 404
+    return jsonify({"salt": row["salt"], "iv": row["iv"], "data": row["data"]})
+
+
+@app.route("/share/<sid>/reveal", methods=["GET"])
 def reveal(sid):
     row = load_secret(sid)
     if not is_available(row):
         return render_template("gone.html"), 404
+    return render_template("reveal.html", sid=sid)
 
-    if request.method == "GET":
-        return render_template("reveal.html", sid=sid)
 
-    password = request.form.get("password") or ""
-    if not check_password_hash(row["password_hash"], password):
-        return render_template("reveal.html", sid=sid, error="Wrong password. Try again."), 403
-
-    # Correct password: mark opened and show the secret.
+@app.route("/share/<sid>/opened", methods=["POST"])
+def opened(sid):
+    """Called by the client after successful client-side decryption."""
+    row = load_secret(sid)
+    if not is_available(row):
+        return jsonify({"error": "gone"}), 404
     opened_at = datetime.now().isoformat(timespec="seconds")
     con = get_db()
     if row["mode"] == MODE_ONCE:
-        # Burn after reading: keep the row for the status page, wipe the content.
         con.execute(
-            "UPDATE secrets SET content = '', opened_at = ? WHERE id = ?",
+            "UPDATE secrets SET data = '', salt = '', iv = '', opened_at = ? WHERE id = ?",
             (opened_at, sid),
         )
     else:
         con.execute("UPDATE secrets SET opened_at = COALESCE(opened_at, ?) WHERE id = ?", (opened_at, sid))
     con.commit()
     con.close()
-
-    return render_template("secret.html", content=row["content"], burned=(row["mode"] == MODE_ONCE))
+    return jsonify({"ok": True, "burned": row["mode"] == MODE_ONCE})
 
 
 init_db()

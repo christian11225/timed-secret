@@ -1,13 +1,50 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Enter the password</h1>
-<p class="sub">The sender chose a password. Only with it can you open the secret.</p>
+<p class="sub">The sender chose a password. Decryption happens in your browser — the server cannot read the secret.</p>
 
-{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<div id="err" class="error hidden"></div>
 
-<form method="post" action="{{ url_for('reveal', sid=sid) }}">
+<form id="reveal-form">
   <label for="password">Password</label>
-  <input type="password" id="password" name="password" placeholder="Password" required autofocus>
+  <input type="password" id="password" placeholder="Password" required autofocus>
   <button type="submit">Unlock secret</button>
 </form>
+
+<div id="secret-box" class="hidden">
+  <h1>Here is the secret</h1>
+  <pre class="secret" id="secret-text"></pre>
+  <p class="note" id="burn-note"></p>
+</div>
+
+<script src="{{ url_for('static', filename='crypto.js') }}"></script>
+<script>
+  const sid = {{ sid | tojson }};
+  const form = document.getElementById('reveal-form');
+  const err = document.getElementById('err');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    err.classList.add('hidden');
+    const password = document.getElementById('password').value;
+    try {
+      const resp = await fetch(`/share/${sid}/data`);
+      if (!resp.ok) { location.reload(); return; }
+      const blob = await resp.json();
+      const text = await decryptText(password, blob.salt, blob.iv, blob.data);
+      // Success: tell the server it was opened (burns the ciphertext if mode=once)
+      const r = await fetch(`/share/${sid}/opened`, { method: 'POST' });
+      const res = await r.json();
+      document.getElementById('secret-text').textContent = text;
+      document.getElementById('burn-note').textContent = res.burned
+        ? 'This secret has now been deleted — it can never be read again.'
+        : '';
+      form.classList.add('hidden');
+      document.getElementById('secret-box').classList.remove('hidden');
+    } catch (err) {
+      err.textContent = 'Wrong password (or the secret is gone). Try again.';
+      err.classList.remove('hidden');
+    }
+  });
+</script>
 {% endblock %}

@@ -2,15 +2,16 @@
 {% block content %}
 <h1>Timed Secret</h1>
 <p class="sub">Share a secret that disappears. Fresh as fruit.</p>
+<p class="note">End-to-end encrypted in your browser — the server only ever sees ciphertext.</p>
 
 {% if error %}<div class="error">{{ error }}</div>{% endif %}
 
-<form method="post" action="{{ url_for('create') }}">
+<form method="post" action="{{ url_for('create') }}" id="secret-form">
   <label for="content">Your secret text</label>
-  <textarea id="content" name="content" maxlength="100000" placeholder="Type or paste your secret here..." required></textarea>
+  <textarea id="content" maxlength="100000" placeholder="Type or paste your secret here..." required></textarea>
 
-  <label for="password">Password (required by the recipient to view)</label>
-  <input type="password" id="password" name="password" placeholder="Choose a password" required>
+  <label for="password">Password (the recipient needs this to decrypt — it never leaves your browser)</label>
+  <input type="password" id="password" placeholder="Choose a password" required>
 
   <fieldset>
     <legend>When should it be deleted?</legend>
@@ -22,14 +23,32 @@
     <label><input type="radio" name="mode" value="never"> Never (keep until manually deleted)</label>
   </fieldset>
 
+  <input type="hidden" name="data" id="f-data">
+  <input type="hidden" name="salt" id="f-salt">
+  <input type="hidden" name="iv" id="f-iv">
+
   <button type="submit">Create secret links</button>
 </form>
 
+<script src="{{ url_for('static', filename='crypto.js') }}"></script>
 <script>
   const radios = document.querySelectorAll('input[name="mode"]');
   const wrap = document.getElementById('expires-wrap');
   radios.forEach(r => r.addEventListener('change', () => {
     wrap.classList.toggle('hidden', document.querySelector('input[name="mode"]:checked').value !== 'time');
   }));
+
+  document.getElementById('secret-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = document.getElementById('content').value.trim();
+    const password = document.getElementById('password').value;
+    if (!text) { alert('Please enter some text.'); return; }
+    if (!password) { alert('Please choose a password.'); return; }
+    const enc = await encryptText(password, text);
+    document.getElementById('f-data').value = enc.data;
+    document.getElementById('f-salt').value = enc.salt;
+    document.getElementById('f-iv').value = enc.iv;
+    e.target.submit();
+  });
 </script>
 {% endblock %}
