@@ -3,10 +3,10 @@
 //
 // Primary path: WebCrypto (PBKDF2-SHA256 -> AES-GCM-256). WebCrypto's crypto.subtle
 // is only available in *secure contexts* (HTTPS / localhost), so on plain-HTTP
-// addresses Chromium/Brave/Firefox hide it. Fallback path: CryptoJS (vendored in
-// static/vendor) with PBKDF2-SHA256 -> AES-256-CBC + HMAC-SHA256 (encrypt-then-MAC).
-// The fallback is marked in the ciphertext ("CBC:" prefix) so decryptText always
-// knows which scheme was used.
+// addresses Chromium/Brave/Firefox hide it. Fallback path: CryptoJS (fetched pinned
+// at image build, see fetch_vendor.py) with PBKDF2-SHA256 -> AES-256-CBC + HMAC-SHA256
+// (encrypt-then-MAC). The fallback is marked in the ciphertext ("CBC:" prefix) so
+// decryptText always knows which scheme was used.
 
 const PBKDF2_ITERATIONS = 210000;
 
@@ -80,9 +80,9 @@ async function decryptGCM(password, saltB64, ivB64, dataB64) {
 
 // --- CryptoJS fallback (AES-256-CBC + HMAC-SHA256, encrypt-then-MAC) ---
 
-function pbkdf2Fallback(password, saltBytes) {
+function pbkdf2Fallback(password, saltB64) {
   // Derive 64 bytes: first 32 = AES key, last 32 = HMAC key.
-  const dk = CryptoJS.PBKDF2(password, CryptoJS.lib.WordArray.create(saltBytes), {
+  const dk = CryptoJS.PBKDF2(password, CryptoJS.enc.Base64.parse(saltB64), {
     keySize: 512 / 32,
     iterations: PBKDF2_ITERATIONS,
     hasher: CryptoJS.algo.SHA256,
@@ -91,19 +91,18 @@ function pbkdf2Fallback(password, saltBytes) {
 }
 
 function encryptCBC(password, text, salt, iv) {
-  const dk = pbkdf2Fallback(password, salt);
+  const saltB64 = bytesToB64(salt);
+  const ivB64 = bytesToB64(iv);
+  const dk = pbkdf2Fallback(password, saltB64);
   const encKey = CryptoJS.lib.WordArray.create(dk.words.slice(0, 8));
   const macKey = CryptoJS.lib.WordArray.create(dk.words.slice(8, 16));
-  const ct = CryptoJS.AES.encrypt(text, encKey, {
-    iv: CryptoJS.lib.WordArray.create(iv),
+  const ctB64 = CryptoJS.AES.encrypt(text, encKey, {
+    iv: CryptoJS.enc.Base64.parse(ivB64),
     mode: CryptoJS.mode.CBC,
     padding: CryptoJS.pad.Pkcs7,
-  }).ciphertext;
-  const mac = CryptoJS.HmacSHA256(
-    bytesToB64(iv) + "." + bytesToB64(new Uint8Array(ct)),
-    macKey
-  );
-  return "CBC:" + bytesToB64(new Uint8Array(ct)) + ":" + mac.toString(CryptoJS.enc.Base64);
+  }).ciphertext.toString(CryptoJS.enc.Base64);
+  const mac = CryptoJS.HmacSHA256(ivB64 + "." + ctB64, macKey).toString(CryptoJS.enc.Base64);
+  return "CBC:" + ctB64 + ":" + mac;
 }
 
 function decryptCBC(password, saltB64, ivB64, dataB64) {
@@ -111,16 +110,13 @@ function decryptCBC(password, saltB64, ivB64, dataB64) {
   if (parts.length !== 3 || parts[0] !== "CBC") throw new Error("Not a CBC payload");
   const ctB64 = parts[1];
   const macB64 = parts[2];
-  const salt = b64ToBytes(saltB64);
-  const iv = b64ToBytes(ivB64);
-  const dk = pbkdf2Fallback(password, salt);
+  const dk = pbkdf2Fallback(password, saltB64);
   const encKey = CryptoJS.lib.WordArray.create(dk.words.slice(0, 8));
   const macKey = CryptoJS.lib.WordArray.create(dk.words.slice(8, 16));
   const expected = CryptoJS.HmacSHA256(ivB64 + "." + ctB64, macKey).toString(CryptoJS.enc.Base64);
   if (expected !== macB64) throw new Error("Wrong password or corrupted data");
-  const ct = CryptoJS.enc.Base64.parse(ctB64);
-  const pt = CryptoJS.AES.decrypt({ ciphertext: ct }, encKey, {
-    iv: CryptoJS.lib.WordArray.create(iv),
+  const pt = CryptoJS.AES.decrypt({ ciphertext: CryptoJS.enc.Base64.parse(ctB64) }, encKey, {
+    iv: CryptoJS.enc.Base64.parse(ivB64),
     mode: CryptoJS.mode.CBC,
     padding: CryptoJS.pad.Pkcs7,
   });

@@ -31,9 +31,9 @@
     <label><input type="radio" name="mode" value="never"> Never (keep until manually deleted)</label>
   </fieldset>
 
-  <label class="check"><input type="checkbox" id="has_username" name="has_username"> Voeg secret toe aan mijn dashboard (kies een gebruikersnaam als je die nog niet hebt)
+  <label class="check"><input type="checkbox" id="has_username" name="has_username"> Add this secret to my dashboard (pick a username if you don't have one yet)
     <span class="info" tabindex="0">ℹ️
-      <span class="tooltip">Heb je een gebruikersnaam? Dan verschijnt de secret automatisch in je dashboard — open <strong>/dashboard</strong> (rechtsboven) en vul je gebruikersnaam in om de status te checken.<br><br>Geen gebruikersnaam? Geen probleem: na het aanmaken krijg je een <strong>statuslink</strong> — daarmee zie je altijd of de secret al gelezen is.</span>
+      <span class="tooltip">Have a username? The secret then appears in your dashboard automatically — open <strong>/dashboard</strong> (top right) and enter your username to check its status.<br><br>No username? No problem: after creating, you get a <strong>status link</strong> — use that to see whether the secret was opened.</span>
     </span>
   </label>
   <div id="username-wrap" class="hidden">
@@ -52,8 +52,8 @@
 
 <p class="note" style="margin-top:26px">Already shared secrets? <a href="{{ url_for('dashboard_login') }}"><strong>Open your dashboard</strong></a> with your username.</p>
 
-<script src="{{ url_for('static', filename='vendor/crypto-js.min.js') }}"></script>
-<script src="{{ url_for('static', filename='crypto.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/crypto-js.min.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='crypto.js') }}?v=3"></script>
 <script>
   const radios = document.querySelectorAll('input[name="mode"]');
   const wrap = document.getElementById('expires-wrap');
