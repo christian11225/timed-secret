@@ -138,7 +138,7 @@ def create():
     fragment = (request.form.get("fragment") or "").strip()
     if fragment.startswith("#"):
         fragment = fragment[1:]
-    fragment = re.sub(r"[^A-Za-z0-9_=-]", "", fragment)[:80]
+    fragment = "".join(c for c in fragment if c.isalnum() or c in "_=-")[:80]
     expires_at = None
 
     # Optional dashboard account
