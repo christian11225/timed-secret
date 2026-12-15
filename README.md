@@ -52,6 +52,10 @@ The app then listens on port `80`. Put it behind a reverse proxy / tunnel
 - **End-to-end encrypted in the browser** (WebCrypto: PBKDF2-SHA256, 210k iterations → AES-GCM-256).
   The password never leaves the client; the server only stores salt, IV and ciphertext,
   so neither the server operator nor an attacker who compromises the server can read secrets.
+- **Browser fallback:** `crypto.subtle` is only available in secure contexts (HTTPS/localhost).
+  On plain HTTP (e.g. a LAN IP) Chromium/Brave hide it, so `static/crypto.js` falls back to a
+  vendored CryptoJS build (PBKDF2-SHA256 → AES-256-CBC + HMAC-SHA256, encrypt-then-MAC).
+  Fallback ciphertexts carry a `CBC:` prefix so decryption always picks the right scheme.
 - Secrets are stored in `./data/secrets.db` (mounted volume) as ciphertext only.
 - Burn-after-reading wipes the ciphertext but keeps a status row so the uploader
   can see it was opened.

@@ -28,6 +28,7 @@
   <p class="note" id="burn-note"></p>
 </div>
 
+<script src="{{ url_for('static', filename='vendor/crypto-js.min.js') }}"></script>
 <script src="{{ url_for('static', filename='crypto.js') }}"></script>
 <script>
   const sid = {{ sid | tojson }};
@@ -58,7 +59,9 @@
       try {
         await unlock(document.getElementById('password').value);
       } catch (err) {
-        err.textContent = 'Wrong password (or the secret is gone). Try again.';
+        err.textContent = (err && err.message && err.message.startsWith('WEBCRYPTO_UNAVAILABLE'))
+          ? 'This secret needs a secure context (HTTPS) in this browser — open the link via https://ts.leiden.help instead.'
+          : 'Wrong password (or the secret is gone). Try again.';
         err.classList.remove('hidden');
       }
     });
@@ -70,8 +73,10 @@
       err.textContent = 'This link is incomplete: the key after the "#" is missing. Ask the sender for the complete link.';
       err.classList.remove('hidden');
     } else {
-      unlock(m[1]).catch(() => {
-        err.textContent = 'Could not decrypt — the link may be incomplete or the secret is gone.';
+      unlock(m[1]).catch((e) => {
+        err.textContent = (e && e.message && e.message.startsWith('WEBCRYPTO_UNAVAILABLE'))
+          ? 'This secret needs a secure context (HTTPS) in this browser — open the link via https://ts.leiden.help instead.'
+          : 'Could not decrypt — the link may be incomplete or the secret is gone.';
         err.classList.remove('hidden');
       });
     }

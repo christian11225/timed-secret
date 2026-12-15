@@ -28,9 +28,11 @@
 {% if account_note == 'account_exists' %}
 <p class="note">ℹ️ This account already exists — the secret was added to the dashboard of <strong>{{ username }}</strong>. <a href="{{ url_for('dashboard', username=username) }}">View dashboard</a></p>
 {% elif account_note == 'account_created' %}
-<p class="note">🆕 New account <strong>{{ username }}</strong> was created — the secret was added to its dashboard. <a href="{{ url_for('dashboard', username=username) }}">View dashboard</a></p>
+<p class="note">🆕 New account <strong>{{ username }}</strong> was created — the secret was added to its dashboard. Later, open <a href="{{ url_for('dashboard_login') }}">the dashboard</a> (top right) and enter <strong>{{ username }}</strong> to check the status. <a href="{{ url_for('dashboard', username=username) }}">View dashboard now</a></p>
+{% else %}
+<p class="note">No dashboard was linked to this secret — use the <strong>status link above</strong> to check whether it was opened.</p>
 {% endif %}
 
 <a class="btn kiwi" href="{{ url_for('index') }}">Create another secret</a>
-<a class="btn blueberry" href="{{ url_for('dashboard_login') }}">My dashboard</a>
+{% if account_note %}<a class="btn blueberry" href="{{ url_for('dashboard_login') }}">My dashboard</a>{% endif %}
 {% endblock %}

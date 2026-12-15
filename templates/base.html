@@ -7,9 +7,10 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+  <a class="dash-link" href="{{ url_for('dashboard_login') }}" title="Open your dashboard">📊 Dashboard</a>
   <main class="card">
     {% block content %}{% endblock %}
   </main>
-  <footer class="foot">ts.leiden.help &middot; secrets that stay secret &middot; <a href="{{ url_for('dashboard_login') }}">my dashboard</a></footer>
+  <footer class="foot">ts.leiden.help &middot; secrets that stay secret</footer>
 </body>
 </html>

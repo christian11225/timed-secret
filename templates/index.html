@@ -31,7 +31,11 @@
     <label><input type="radio" name="mode" value="never"> Never (keep until manually deleted)</label>
   </fieldset>
 
-  <label class="check"><input type="checkbox" id="has_username" name="has_username"> I already have a username (or want to create one) — add this secret to my dashboard</label>
+  <label class="check"><input type="checkbox" id="has_username" name="has_username"> Voeg secret toe aan mijn dashboard (kies een gebruikersnaam als je die nog niet hebt)
+    <span class="info" tabindex="0">ℹ️
+      <span class="tooltip">Heb je een gebruikersnaam? Dan verschijnt de secret automatisch in je dashboard — open <strong>/dashboard</strong> (rechtsboven) en vul je gebruikersnaam in om de status te checken.<br><br>Geen gebruikersnaam? Geen probleem: na het aanmaken krijg je een <strong>statuslink</strong> — daarmee zie je altijd of de secret al gelezen is.</span>
+    </span>
+  </label>
   <div id="username-wrap" class="hidden">
     <label for="username">Username</label>
     <input type="text" id="username" name="username" maxlength="40" placeholder="3-40 letters, numbers, - or _" autocomplete="off">
@@ -48,6 +52,7 @@
 
 <p class="note" style="margin-top:26px">Already shared secrets? <a href="{{ url_for('dashboard_login') }}"><strong>Open your dashboard</strong></a> with your username.</p>
 
+<script src="{{ url_for('static', filename='vendor/crypto-js.min.js') }}"></script>
 <script src="{{ url_for('static', filename='crypto.js') }}"></script>
 <script>
   const radios = document.querySelectorAll('input[name="mode"]');
@@ -95,7 +100,13 @@
       alert('Please enter a username — or uncheck the username option.');
       return;
     }
-    const enc = await encryptText(password, text);
+    let enc;
+    try {
+      enc = await encryptText(password, text);
+    } catch (err) {
+      alert('Encryption failed in this browser: ' + err.message);
+      return;
+    }
     document.getElementById('f-data').value = enc.data;
     document.getElementById('f-salt').value = enc.salt;
     document.getElementById('f-iv').value = enc.iv;

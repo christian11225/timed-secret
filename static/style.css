@@ -162,3 +162,41 @@ table.dash th { color: #8a7a93; font-size: 0.8rem; text-transform: uppercase; le
 table.dash td.links a { color: var(--blueberry); white-space: nowrap; }
 
 .foot a { color: #8a7a93; }
+
+/* --- top-right dashboard link --- */
+.dash-link {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: 10;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #fffdf7;
+  color: var(--ink);
+  font-weight: bold;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(74, 59, 82, 0.25);
+  border: 2px solid #f0e6f6;
+}
+.dash-link:hover { border-color: var(--strawberry-light); }
+
+/* --- info tooltip --- */
+.info { position: relative; cursor: help; color: var(--blueberry); font-weight: bold; margin-left: 4px; }
+.info .tooltip {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 1.4em;
+  width: 300px;
+  max-width: 80vw;
+  background: #fffdf7;
+  border: 2px solid var(--blueberry);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-weight: normal;
+  color: var(--ink);
+  font-size: 0.85rem;
+  z-index: 20;
+  box-shadow: 0 8px 24px rgba(74, 59, 82, 0.25);
+}
+.info:hover .tooltip, .info:focus .tooltip, .info:focus-within .tooltip { display: block; }
