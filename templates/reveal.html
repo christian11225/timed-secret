@@ -28,8 +28,8 @@
   <p class="note" id="burn-note"></p>
 </div>
 
-<script src="{{ url_for('static', filename='vendor/crypto-js.min.js') }}"></script>
-<script src="{{ url_for('static', filename='crypto.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/crypto-js.min.js') }}?v=5"></script>
+<script src="{{ url_for('static', filename='crypto.js') }}?v=5"></script>
 <script>
   const sid = {{ sid | tojson }};
   const hasPassword = {{ 'true' if has_password else 'false' }};

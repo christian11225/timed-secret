@@ -220,4 +220,5 @@ table.dash td.links a { color: var(--blueberry); white-space: nowrap; }
 
 /* --- username availability --- */
 .note.username-free { color: #1b5e20; font-weight: bold; }
-.note.username-taken { color: #c2255c; font-weight: bold; }
+.note.username-invalid { color: #c2255c; font-weight: bold; }
+.note.username-info { color: var(--ink); }

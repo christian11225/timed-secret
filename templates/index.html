@@ -53,8 +53,8 @@
 
 <p class="note" style="margin-top:26px">Already shared secrets? <a href="{{ url_for('dashboard_login') }}"><strong>Open your dashboard</strong></a> with your username.</p>
 
-<script src="{{ url_for('static', filename='vendor/crypto-js.min.js') }}?v=4"></script>
-<script src="{{ url_for('static', filename='crypto.js') }}?v=4"></script>
+<script src="{{ url_for('static', filename='vendor/crypto-js.min.js') }}?v=5"></script>
+<script src="{{ url_for('static', filename='crypto.js') }}?v=5"></script>
 <script>
   const radios = document.querySelectorAll('input[name="mode"]');
   const wrap = document.getElementById('expires-wrap');
@@ -95,10 +95,10 @@
         const j = await r.json();
         if (!j.valid) {
           userStatus.textContent = j.message;
-          userStatus.className = 'note username-taken';
+          userStatus.className = 'note username-invalid';
         } else if (j.exists) {
-          userStatus.textContent = '✗ This username is already taken — if it is not yours, please choose a different one.';
-          userStatus.className = 'note username-taken';
+          userStatus.textContent = 'ℹ️ This username already exists — that is fine if it is yours; if it is not yours, please choose a different one.';
+          userStatus.className = 'note username-info';
         } else {
           userStatus.textContent = '✓ This username is available.';
           userStatus.className = 'note username-free';
