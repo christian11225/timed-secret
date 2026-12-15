@@ -22,5 +22,12 @@
   </ul>
 </div>
 
-<a class="btn big-cta" href="{{ url_for('reveal', sid=sid) }}">Click here to see the secret</a>
+<a class="btn big-cta" id="cta" href="{{ url_for('reveal', sid=sid) }}">Click here to see the secret</a>
+<script>
+  // Preserve the key fragment (#k=...) when navigating to the reveal page.
+  // The fragment never leaves the browser, but it must survive the click.
+  if (location.hash) {
+    document.getElementById('cta').href = "{{ url_for('reveal', sid=sid) }}" + location.hash;
+  }
+</script>
 {% endblock %}

@@ -320,7 +320,9 @@ def dashboard(username):
             "expires_at": row["expires_at"],
             "opened_at": row["opened_at"],
             "state": status_of(row),
-            "share_url": f"{base}{url_for('share', sid=row['id'])}",
+            # Deliberately NO share_url here: the dashboard has no password, so a
+            # guessed username must never be able to open the secret itself.
+            # The status link only shows whether it was opened.
             "status_url": f"{base}{url_for('status', sid=row['id'])}",
         })
     return render_template("dashboard.html", username=user["username"], items=items)

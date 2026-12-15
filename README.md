@@ -11,7 +11,9 @@ A small, fruity one-time-secret web app. Share a secret text and get two links:
 Optionally attach a secret to a **username** (no password — the username alone is the
 "key", so pick an unguessable one and keep it private). The dashboard at `/dashboard`
 shows an overview of all secrets shared under that username: title, status
-(waiting / opened / expired), creation/open/expiry times and the share & status links.
+(waiting / opened / expired), creation/open/expiry times and a status link.
+Share links are deliberately **not** listed (the dashboard has no password, so a
+guessed username must not be able to open secrets).
 It never shows the secret text itself. When creating a secret with a username that
 already exists, the secret is added to that account ("this account already exists");
 a new username creates a new account automatically.
@@ -27,7 +29,7 @@ By default the recipient must enter a password to decrypt. You can also create a
 secret **without a password** (less secure: anyone with the share link can read it).
 In that case a random key is generated in the browser and carried in the share link's
 URL fragment (`#k=...`), which is never sent to the server — the server still only
-stores ciphertext.
+stores ciphertext. The fragment is preserved when clicking through to the reveal page.
 
 ## Deletion options
 
@@ -54,8 +56,9 @@ The app then listens on port `80`. Put it behind a reverse proxy / tunnel
   so neither the server operator nor an attacker who compromises the server can read secrets.
 - **Browser fallback:** `crypto.subtle` is only available in secure contexts (HTTPS/localhost).
   On plain HTTP (e.g. a LAN IP) Chromium/Brave hide it, so `static/crypto.js` falls back to a
-  vendored CryptoJS build (PBKDF2-SHA256 → AES-256-CBC + HMAC-SHA256, encrypt-then-MAC).
-  Fallback ciphertexts carry a `CBC:` prefix so decryption always picks the right scheme.
+  CryptoJS build fetched pinned at image build (PBKDF2-SHA256 → AES-256-CBC + HMAC-SHA256,
+  encrypt-then-MAC). Fallback ciphertexts carry a `CBC:` prefix so decryption always picks
+  the right scheme.
 - Secrets are stored in `./data/secrets.db` (mounted volume) as ciphertext only.
 - Burn-after-reading wipes the ciphertext but keeps a status row so the uploader
   can see it was opened.

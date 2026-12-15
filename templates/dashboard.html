@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Dashboard of {{ username }}</h1>
-<p class="sub">Overview of your shared secrets. Titles are stored <strong>unencrypted</strong> — only you (anyone with this username) can see this page, and the secret texts themselves are never shown here.</p>
+<p class="sub">Overview of your shared secrets. Titles are stored <strong>unencrypted</strong> — only you (anyone with this username) can see this page, and the secret texts themselves are never shown here. For safety, share links are <strong>not</strong> listed — only status links (read-status only).</p>
 
 {% if items %}
 <table class="dash">
@@ -22,7 +22,7 @@
       <td>{{ it.opened_at or '—' }}</td>
       <td>{% if it.mode == 'time' and it.expires_at %}{{ it.expires_at }}{% elif it.mode == 'once' %}after first read{% else %}never{% endif %}</td>
       <td class="links">
-        <a href="{{ it.share_url }}">share</a> · <a href="{{ it.status_url }}">status</a>
+        <a href="{{ it.status_url }}">status</a>
       </td>
     </tr>
   {% endfor %}
