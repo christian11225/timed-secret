@@ -39,6 +39,7 @@
   <div id="username-wrap" class="hidden">
     <label for="username">Username</label>
     <input type="text" id="username" name="username" maxlength="40" placeholder="3-40 letters, numbers, - or _" autocomplete="off">
+    <p class="note" id="username-status"></p>
     <p class="note">No password needed for the dashboard — your username alone is the "key". Pick something others can't guess and don't share it. The dashboard only shows titles, links and read-status — never the secret text.</p>
   </div>
 
@@ -52,8 +53,8 @@
 
 <p class="note" style="margin-top:26px">Already shared secrets? <a href="{{ url_for('dashboard_login') }}"><strong>Open your dashboard</strong></a> with your username.</p>
 
-<script src="{{ url_for('static', filename='vendor/crypto-js.min.js') }}?v=3"></script>
-<script src="{{ url_for('static', filename='crypto.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='vendor/crypto-js.min.js') }}?v=4"></script>
+<script src="{{ url_for('static', filename='crypto.js') }}?v=4"></script>
 <script>
   const radios = document.querySelectorAll('input[name="mode"]');
   const wrap = document.getElementById('expires-wrap');
@@ -75,9 +76,38 @@
   const userCheck = document.getElementById('has_username');
   const userWrap = document.getElementById('username-wrap');
   const userInput = document.getElementById('username');
+  const userStatus = document.getElementById('username-status');
   userCheck.addEventListener('change', () => {
     userWrap.classList.toggle('hidden', !userCheck.checked);
     userInput.required = userCheck.checked;
+    if (!userCheck.checked) { userStatus.textContent = ''; userStatus.className = 'note'; }
+  });
+
+  // Live availability check for the username.
+  let checkTimer = null;
+  userInput.addEventListener('input', () => {
+    clearTimeout(checkTimer);
+    const name = userInput.value.trim();
+    if (!name) { userStatus.textContent = ''; userStatus.className = 'note'; return; }
+    checkTimer = setTimeout(async () => {
+      try {
+        const r = await fetch('/check_username?username=' + encodeURIComponent(name));
+        const j = await r.json();
+        if (!j.valid) {
+          userStatus.textContent = j.message;
+          userStatus.className = 'note username-taken';
+        } else if (j.exists) {
+          userStatus.textContent = '✗ This username is already taken — if it is not yours, please choose a different one.';
+          userStatus.className = 'note username-taken';
+        } else {
+          userStatus.textContent = '✓ This username is available.';
+          userStatus.className = 'note username-free';
+        }
+      } catch (e) {
+        userStatus.textContent = '';
+        userStatus.className = 'note';
+      }
+    }, 400);
   });
 
   document.getElementById('secret-form').addEventListener('submit', async (e) => {

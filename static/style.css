@@ -200,3 +200,24 @@ table.dash td.links a { color: var(--blueberry); white-space: nowrap; }
   box-shadow: 0 8px 24px rgba(74, 59, 82, 0.25);
 }
 .info:hover .tooltip, .info:focus .tooltip, .info:focus-within .tooltip { display: block; }
+
+/* --- top-left home link --- */
+.home-link {
+  position: fixed;
+  top: 14px;
+  left: 18px;
+  z-index: 10;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #fffdf7;
+  color: var(--ink);
+  font-weight: bold;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(74, 59, 82, 0.25);
+  border: 2px solid #f0e6f6;
+}
+.home-link:hover { border-color: var(--kiwi); }
+
+/* --- username availability --- */
+.note.username-free { color: #1b5e20; font-weight: bold; }
+.note.username-taken { color: #c2255c; font-weight: bold; }

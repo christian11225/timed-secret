@@ -280,6 +280,16 @@ def opened(sid):
     return jsonify({"ok": True, "burned": row["mode"] == MODE_ONCE})
 
 
+@app.route("/check_username")
+def check_username():
+    """Live availability check for the dashboard username field on the homepage."""
+    username = (request.args.get("username") or "").strip()
+    if not USERNAME_RE.match(username):
+        return jsonify({"valid": False, "exists": False,
+                        "message": "Username must be 3-40 characters: letters, numbers, - or _."})
+    return jsonify({"valid": True, "exists": get_user(username) is not None})
+
+
 @app.route("/dashboard", methods=["GET", "POST"])
 def dashboard_login():
     if request.method == "POST":
