@@ -1,11 +1,12 @@
 import os
+import re
 import secrets
 import sqlite3
 import threading
 import time
 from datetime import datetime
 
-from flask import Flask, jsonify, render_template, request, url_for
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 app = Flask(__name__)
@@ -14,6 +15,7 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 DB_PATH = os.environ.get("DB_PATH", "/data/secrets.db")
 # Ciphertext is base64 (AES-GCM adds a 16-byte tag); allow generous input.
 MAX_DATA = 500_000
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,40}$")
 
 MODE_ONCE = "once"    # delete after first successful read
 MODE_TIME = "time"    # delete after a chosen moment
@@ -42,6 +44,22 @@ def init_db():
         )
         """
     )
+    con.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            username TEXT PRIMARY KEY COLLATE NOCASE,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    # Migrate older databases that lack the newer columns.
+    cols = {r["name"] for r in con.execute("PRAGMA table_info(secrets)").fetchall()}
+    if "title" not in cols:
+        con.execute("ALTER TABLE secrets ADD COLUMN title TEXT")
+    if "username" not in cols:
+        con.execute("ALTER TABLE secrets ADD COLUMN username TEXT")
+    if "has_password" not in cols:
+        con.execute("ALTER TABLE secrets ADD COLUMN has_password INTEGER NOT NULL DEFAULT 1")
     con.commit()
     con.close()
 
@@ -92,6 +110,15 @@ def status_of(row):
     return "waiting"
 
 
+def get_user(username):
+    con = get_db()
+    row = con.execute(
+        "SELECT * FROM users WHERE username = ? COLLATE NOCASE", (username,)
+    ).fetchone()
+    con.close()
+    return row
+
+
 @app.route("/")
 def index():
     return render_template("index.html")
@@ -103,7 +130,42 @@ def create():
     salt = (request.form.get("salt") or "").strip()
     iv = (request.form.get("iv") or "").strip()
     mode = request.form.get("mode") or MODE_ONCE
+    title = (request.form.get("title") or "").strip()[:120] or None
+    has_password = 1 if request.form.get("use_password") else 0
+    # Optional fragment (e.g. "#k=...") that the client appends to the share URL
+    # for password-less secrets. The fragment itself is never sent to the server
+    # as part of a request path, but we do receive it here as a plain form field.
+    fragment = (request.form.get("fragment") or "").strip()
+    if fragment.startswith("#"):
+        fragment = fragment[1:]
+    fragment = re.sub(r"[^A-Za-z0-9_=-]", "", fragment)[:80]
     expires_at = None
+
+    # Optional dashboard account
+    username = None
+    account_note = None
+    if request.form.get("has_username"):
+        username = (request.form.get("username") or "").strip()
+        if not USERNAME_RE.match(username):
+            return render_template(
+                "index.html",
+                error="Username must be 3-40 characters: letters, numbers, - or _.",
+            ), 400
+        con = get_db()
+        existing = con.execute(
+            "SELECT username FROM users WHERE username = ? COLLATE NOCASE", (username,)
+        ).fetchone()
+        if existing:
+            username = existing["username"]
+            account_note = "account_exists"
+        else:
+            con.execute(
+                "INSERT INTO users (username, created_at) VALUES (?, ?)",
+                (username, datetime.now().isoformat(timespec="seconds")),
+            )
+            account_note = "account_created"
+        con.commit()
+        con.close()
 
     if not data or not salt or not iv:
         return render_template("index.html", error="Something went wrong — please try again."), 400
@@ -123,19 +185,28 @@ def create():
     sid = secrets.token_urlsafe(12)
     con = get_db()
     con.execute(
-        "INSERT INTO secrets (id, data, salt, iv, mode, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (sid, data, salt, iv, mode, datetime.now().isoformat(timespec="seconds"), expires_at),
+        "INSERT INTO secrets (id, data, salt, iv, mode, created_at, expires_at, title, username, has_password) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (sid, data, salt, iv, mode, datetime.now().isoformat(timespec="seconds"),
+         expires_at, title, username, has_password),
     )
     con.commit()
     con.close()
 
     base = request.host_url.rstrip("/")
+    share_url = f"{base}{url_for('share', sid=sid)}"
+    if not has_password and fragment:
+        share_url += f"#{fragment}"
     return render_template(
         "created.html",
         status_url=f"{base}{url_for('status', sid=sid)}",
-        share_url=f"{base}{url_for('share', sid=sid)}",
+        share_url=share_url,
         mode=mode,
         expires_at=expires_at,
+        has_password=bool(has_password),
+        account_note=account_note,
+        username=username,
+        title=title,
     )
 
 
@@ -149,6 +220,7 @@ def status(sid):
         created_at=row["created_at"] if row else None,
         opened_at=row["opened_at"] if row else None,
         expires_at=row["expires_at"] if row else None,
+        title=row["title"] if row else None,
     )
 
 
@@ -157,7 +229,13 @@ def share(sid):
     row = load_secret(sid)
     if not is_available(row):
         return render_template("gone.html"), 404
-    return render_template("share.html", sid=sid)
+    return render_template(
+        "share.html",
+        sid=sid,
+        mode=row["mode"],
+        expires_at=row["expires_at"],
+        has_password=bool(row["has_password"]),
+    )
 
 
 @app.route("/share/<sid>/data")
@@ -166,7 +244,12 @@ def share_data(sid):
     row = load_secret(sid)
     if not is_available(row):
         return jsonify({"error": "gone"}), 404
-    return jsonify({"salt": row["salt"], "iv": row["iv"], "data": row["data"]})
+    return jsonify({
+        "salt": row["salt"],
+        "iv": row["iv"],
+        "data": row["data"],
+        "has_password": bool(row["has_password"]),
+    })
 
 
 @app.route("/share/<sid>/reveal", methods=["GET"])
@@ -174,7 +257,7 @@ def reveal(sid):
     row = load_secret(sid)
     if not is_available(row):
         return render_template("gone.html"), 404
-    return render_template("reveal.html", sid=sid)
+    return render_template("reveal.html", sid=sid, has_password=bool(row["has_password"]))
 
 
 @app.route("/share/<sid>/opened", methods=["POST"])
@@ -195,6 +278,52 @@ def opened(sid):
     con.commit()
     con.close()
     return jsonify({"ok": True, "burned": row["mode"] == MODE_ONCE})
+
+
+@app.route("/dashboard", methods=["GET", "POST"])
+def dashboard_login():
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        if not username:
+            return render_template("dashboard_login.html", error="Please enter your username."), 400
+        if get_user(username):
+            return redirect(url_for("dashboard", username=username))
+        return render_template(
+            "dashboard_login.html",
+            error="No dashboard found for this username. It is created automatically when you share a secret with a username.",
+        ), 404
+    return render_template("dashboard_login.html")
+
+
+@app.route("/dashboard/<username>")
+def dashboard(username):
+    user = get_user(username)
+    if user is None:
+        return render_template(
+            "dashboard_login.html",
+            error="No dashboard found for this username.",
+        ), 404
+    con = get_db()
+    rows = con.execute(
+        "SELECT * FROM secrets WHERE username = ? COLLATE NOCASE ORDER BY created_at DESC",
+        (user["username"],),
+    ).fetchall()
+    con.close()
+    items = []
+    base = request.host_url.rstrip("/")
+    for row in rows:
+        items.append({
+            "sid": row["id"],
+            "title": row["title"],
+            "mode": row["mode"],
+            "created_at": row["created_at"],
+            "expires_at": row["expires_at"],
+            "opened_at": row["opened_at"],
+            "state": status_of(row),
+            "share_url": f"{base}{url_for('share', sid=row['id'])}",
+            "status_url": f"{base}{url_for('status', sid=row['id'])}",
+        })
+    return render_template("dashboard.html", username=user["username"], items=items)
 
 
 init_db()
