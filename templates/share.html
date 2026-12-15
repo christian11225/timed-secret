@@ -1,7 +1,26 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>A secret is waiting for you</h1>
-<p class="sub">Someone shared a one-time secret with you.</p>
+<h1>🍓 Timed Secret</h1>
+<p class="sub">Someone shared a secret with you via Timed Secret — a service for secrets that disappear. Fresh as fruit.</p>
+
+<div class="terms">
+  <h2>About this secret</h2>
+  <ul>
+    {% if mode == 'once' %}
+    <li>🔥 It can be viewed <strong>only once</strong> — after reading, it is deleted forever.</li>
+    {% elif mode == 'time' %}
+    <li>⏳ It can be viewed <strong>until {{ expires_at }}</strong> — after that it is deleted automatically.</li>
+    {% else %}
+    <li>♾️ It has <strong>no automatic deletion</strong> — it stays until the sender removes it.</li>
+    {% endif %}
+    {% if has_password %}
+    <li>🔒 A <strong>password is required</strong> to decrypt it — you will be asked for it on the next page.</li>
+    {% else %}
+    <li>🔓 <strong>No password is required</strong> — anyone with this complete link can read it.</li>
+    {% endif %}
+    <li>🛡️ The text is <strong>end-to-end encrypted</strong>: it is decrypted in your browser and the server only ever stored ciphertext.</li>
+  </ul>
+</div>
+
 <a class="btn big-cta" href="{{ url_for('reveal', sid=sid) }}">Click here to see the secret</a>
-<p class="note">You will be asked for the password first.</p>
 {% endblock %}

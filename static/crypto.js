@@ -3,6 +3,15 @@
 
 const PBKDF2_ITERATIONS = 210000;
 
+// Random URL-safe password, used as the encryption key for password-less
+// secrets. It travels in the share link's URL fragment (#k=...), which is
+// never sent to the server.
+function randomPassword(len) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const bytes = crypto.getRandomValues(new Uint8Array(len));
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+}
+
 function b64ToBytes(b64) {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);

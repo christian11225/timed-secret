@@ -140,3 +140,25 @@ pre.secret {
 .foot { margin-top: 18px; color: #8a7a93; font-size: 0.85rem; }
 
 .big-cta { font-size: 1.2rem; padding: 18px 34px; }
+
+/* --- dashboard & new form elements --- */
+label.check { display: flex; gap: 8px; align-items: flex-start; font-weight: normal; margin: 18px 0 6px; }
+label.check input { margin-top: 4px; }
+
+.terms {
+  background: #fbf7ff;
+  border: 2px solid #e8dcf5;
+  border-radius: 14px;
+  padding: 6px 18px 12px;
+  margin-bottom: 8px;
+}
+.terms h2 { font-size: 1.05rem; margin: 12px 0 6px; }
+.terms ul { margin: 0; padding-left: 20px; }
+.terms li { margin: 6px 0; }
+
+table.dash { width: 100%; border-collapse: collapse; margin: 14px 0 6px; font-size: 0.92rem; }
+table.dash th, table.dash td { text-align: left; padding: 8px 10px; border-bottom: 2px solid #f0e6f6; vertical-align: top; }
+table.dash th { color: #8a7a93; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+table.dash td.links a { color: var(--blueberry); white-space: nowrap; }
+
+.foot a { color: #8a7a93; }

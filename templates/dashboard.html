@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Dashboard of {{ username }}</h1>
+<p class="sub">Overview of your shared secrets. Titles are stored <strong>unencrypted</strong> — only you (anyone with this username) can see this page, and the secret texts themselves are never shown here.</p>
+
+{% if items %}
+<table class="dash">
+  <thead>
+    <tr><th>Title</th><th>Status</th><th>Created</th><th>Opened</th><th>Expires</th><th>Links</th></tr>
+  </thead>
+  <tbody>
+  {% for it in items %}
+    <tr>
+      <td>{% if it.title %}<strong>{{ it.title }}</strong>{% else %}<em>Untitled</em>{% endif %}</td>
+      <td>
+        {% if it.state == 'waiting' %}<span class="pill waiting">Waiting</span>
+        {% elif it.state == 'opened' %}<span class="pill opened">Opened</span>
+        {% elif it.state == 'expired' %}<span class="pill expired">Expired</span>
+        {% else %}<span class="pill not_found">Gone</span>{% endif %}
+      </td>
+      <td>{{ it.created_at }}</td>
+      <td>{{ it.opened_at or '—' }}</td>
+      <td>{% if it.mode == 'time' and it.expires_at %}{{ it.expires_at }}{% elif it.mode == 'once' %}after first read{% else %}never{% endif %}</td>
+      <td class="links">
+        <a href="{{ it.share_url }}">share</a> · <a href="{{ it.status_url }}">status</a>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="note">No secrets shared under this username yet.</p>
+{% endif %}
+
+<a class="btn kiwi" href="{{ url_for('index') }}">Create a new secret</a>
+{% endblock %}

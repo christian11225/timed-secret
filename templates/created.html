@@ -3,6 +3,8 @@
 <h1>Your secret is ready</h1>
 <p class="sub">Two links were created. Keep them safe — they cannot be recovered.</p>
 
+{% if title %}<p class="note">Title: <strong>{{ title }}</strong> (not encrypted — visible in your dashboard only)</p>{% endif %}
+
 <div class="linkbox">
   <div class="lbl">1. Your status link (for you only — see if it was opened)</div>
   <input type="text" readonly value="{{ status_url }}" onclick="this.select()">
@@ -13,12 +15,22 @@
   <input type="text" readonly value="{{ share_url }}" onclick="this.select()">
 </div>
 
-<p class="note">
-  {% if mode == 'once' %}This secret will be deleted after it is read once.
-  {% elif mode == 'time' %}This secret will be deleted at {{ expires_at }}.
-  {% else %}This secret will never be deleted automatically.{% endif %}
-  The recipient must enter the password you chose before the text is shown.
-</p>
+{% if has_password %}
+<p class="note">The recipient must enter the password you chose before the text is shown.</p>
+{% else %}
+<p class="note">⚠️ No password was set: <strong>anyone with the share link can read the secret</strong>. The link above contains the key after the <code>#</code> — send the complete link, and don't let the <code>#...</code> part get lost when copying.</p>
+{% endif %}
+
+{% if mode == 'once' %}<p class="note">This secret will be deleted after it is read once.</p>
+{% elif mode == 'time' %}<p class="note">This secret will be deleted at {{ expires_at }}.</p>
+{% else %}<p class="note">This secret will never be deleted automatically.</p>{% endif %}
+
+{% if account_note == 'account_exists' %}
+<p class="note">ℹ️ This account already exists — the secret was added to the dashboard of <strong>{{ username }}</strong>. <a href="{{ url_for('dashboard', username=username) }}">View dashboard</a></p>
+{% elif account_note == 'account_created' %}
+<p class="note">🆕 New account <strong>{{ username }}</strong> was created — the secret was added to its dashboard. <a href="{{ url_for('dashboard', username=username) }}">View dashboard</a></p>
+{% endif %}
 
 <a class="btn kiwi" href="{{ url_for('index') }}">Create another secret</a>
+<a class="btn blueberry" href="{{ url_for('dashboard_login') }}">My dashboard</a>
 {% endblock %}

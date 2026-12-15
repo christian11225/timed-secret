@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Secret status</h1>
+{% if title %}<p class="note">Title: <strong>{{ title }}</strong></p>{% endif %}
 
 {% if state == 'waiting' %}
   <p><span class="pill waiting">Waiting</span></p>

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>My dashboard</h1>
+<p class="sub">Enter your username to see an overview of all the secrets you have shared. No password needed — but keep your username private, because anyone who knows it can see this overview (titles, links and read-status only, never the secret text).</p>
+
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+<form method="post" action="{{ url_for('dashboard_login') }}">
+  <label for="username">Username</label>
+  <input type="text" id="username" name="username" maxlength="40" placeholder="Your username" required autofocus autocomplete="off">
+  <button type="submit">View my dashboard</button>
+</form>
+
+<p class="note" style="margin-top:22px">No username yet? It is created automatically when you share a secret and tick "I already have a username". <a href="{{ url_for('index') }}">Create a secret</a></p>
+{% endblock %}

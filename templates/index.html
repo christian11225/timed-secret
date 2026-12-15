@@ -7,11 +7,19 @@
 {% if error %}<div class="error">{{ error }}</div>{% endif %}
 
 <form method="post" action="{{ url_for('create') }}" id="secret-form">
+  <label for="title">Title (optional — helps you recognise this secret in your dashboard)</label>
+  <input type="text" id="title" name="title" maxlength="120" placeholder="e.g. Wi-Fi password for the guest room">
+  <p class="note">⚠️ The title is <strong>not</strong> encrypted and not protected by the password — never put anything sensitive in it.</p>
+
   <label for="content">Your secret text</label>
   <textarea id="content" maxlength="100000" placeholder="Type or paste your secret here..." required></textarea>
 
-  <label for="password">Password (the recipient needs this to decrypt — it never leaves your browser)</label>
-  <input type="password" id="password" placeholder="Choose a password" required>
+  <label class="check"><input type="checkbox" id="use_password" name="use_password" checked> Use a password (the recipient must enter it to decrypt)</label>
+  <div id="password-wrap">
+    <label for="password">Password (the recipient needs this to decrypt — it never leaves your browser)</label>
+    <input type="password" id="password" placeholder="Choose a password">
+  </div>
+  <p class="note hidden" id="nopw-warning">⚠️ Without a password, <strong>anyone with the share link</strong> can read the secret. Only the link protects it — this is less secure.</p>
 
   <fieldset>
     <legend>When should it be deleted?</legend>
@@ -23,12 +31,22 @@
     <label><input type="radio" name="mode" value="never"> Never (keep until manually deleted)</label>
   </fieldset>
 
+  <label class="check"><input type="checkbox" id="has_username" name="has_username"> I already have a username (or want to create one) — add this secret to my dashboard</label>
+  <div id="username-wrap" class="hidden">
+    <label for="username">Username</label>
+    <input type="text" id="username" name="username" maxlength="40" placeholder="3-40 letters, numbers, - or _" autocomplete="off">
+    <p class="note">No password needed for the dashboard — your username alone is the "key". Pick something others can't guess and don't share it. The dashboard only shows titles, links and read-status — never the secret text.</p>
+  </div>
+
   <input type="hidden" name="data" id="f-data">
   <input type="hidden" name="salt" id="f-salt">
   <input type="hidden" name="iv" id="f-iv">
+  <input type="hidden" name="fragment" id="f-fragment">
 
   <button type="submit">Create secret links</button>
 </form>
+
+<p class="note" style="margin-top:26px">Already shared secrets? <a href="{{ url_for('dashboard_login') }}"><strong>Open your dashboard</strong></a> with your username.</p>
 
 <script src="{{ url_for('static', filename='crypto.js') }}"></script>
 <script>
@@ -38,16 +56,50 @@
     wrap.classList.toggle('hidden', document.querySelector('input[name="mode"]:checked').value !== 'time');
   }));
 
+  const pwCheck = document.getElementById('use_password');
+  const pwWrap = document.getElementById('password-wrap');
+  const pwInput = document.getElementById('password');
+  const noPwWarning = document.getElementById('nopw-warning');
+  pwCheck.addEventListener('change', () => {
+    const on = pwCheck.checked;
+    pwWrap.classList.toggle('hidden', !on);
+    noPwWarning.classList.toggle('hidden', on);
+    pwInput.required = on;
+  });
+
+  const userCheck = document.getElementById('has_username');
+  const userWrap = document.getElementById('username-wrap');
+  const userInput = document.getElementById('username');
+  userCheck.addEventListener('change', () => {
+    userWrap.classList.toggle('hidden', !userCheck.checked);
+    userInput.required = userCheck.checked;
+  });
+
   document.getElementById('secret-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = document.getElementById('content').value.trim();
-    const password = document.getElementById('password').value;
     if (!text) { alert('Please enter some text.'); return; }
-    if (!password) { alert('Please choose a password.'); return; }
+    let password = null;
+    let fragment = '';
+    if (pwCheck.checked) {
+      password = pwInput.value;
+      if (!password) { alert('Please choose a password — or uncheck "Use a password".'); return; }
+    } else {
+      // No-password secret: generate a random key client-side and carry it in
+      // the URL fragment of the share link. The fragment is never sent to the
+      // server, so the server still cannot read the secret.
+      password = randomPassword(24);
+      fragment = 'k=' + password;
+    }
+    if (userCheck.checked && !userInput.value.trim()) {
+      alert('Please enter a username — or uncheck the username option.');
+      return;
+    }
     const enc = await encryptText(password, text);
     document.getElementById('f-data').value = enc.data;
     document.getElementById('f-salt').value = enc.salt;
     document.getElementById('f-iv').value = enc.iv;
+    document.getElementById('f-fragment').value = fragment;
     e.target.submit();
   });
 </script>

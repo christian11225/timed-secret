@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% if has_password %}
 <h1>Enter the password</h1>
 <p class="sub">The sender chose a password. Decryption happens in your browser — the server cannot read the secret.</p>
 
@@ -10,6 +11,16 @@
   <input type="password" id="password" placeholder="Password" required autofocus>
   <button type="submit">Unlock secret</button>
 </form>
+{% else %}
+<h1>Unlocking the secret…</h1>
+<p class="sub">No password was set for this secret. Decryption happens in your browser — the server cannot read the secret.</p>
+
+<div id="err" class="error hidden"></div>
+
+<form id="reveal-form" class="hidden">
+  <input type="password" id="password">
+</form>
+{% endif %}
 
 <div id="secret-box" class="hidden">
   <h1>Here is the secret</h1>
@@ -20,31 +31,50 @@
 <script src="{{ url_for('static', filename='crypto.js') }}"></script>
 <script>
   const sid = {{ sid | tojson }};
+  const hasPassword = {{ 'true' if has_password else 'false' }};
   const form = document.getElementById('reveal-form');
   const err = document.getElementById('err');
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    err.classList.add('hidden');
-    const password = document.getElementById('password').value;
-    try {
-      const resp = await fetch(`/share/${sid}/data`);
-      if (!resp.ok) { location.reload(); return; }
-      const blob = await resp.json();
-      const text = await decryptText(password, blob.salt, blob.iv, blob.data);
-      // Success: tell the server it was opened (burns the ciphertext if mode=once)
-      const r = await fetch(`/share/${sid}/opened`, { method: 'POST' });
-      const res = await r.json();
-      document.getElementById('secret-text').textContent = text;
-      document.getElementById('burn-note').textContent = res.burned
-        ? 'This secret has now been deleted — it can never be read again.'
-        : '';
-      form.classList.add('hidden');
-      document.getElementById('secret-box').classList.remove('hidden');
-    } catch (err) {
-      err.textContent = 'Wrong password (or the secret is gone). Try again.';
+  async function unlock(password) {
+    const resp = await fetch(`/share/${sid}/data`);
+    if (!resp.ok) { location.reload(); return; }
+    const blob = await resp.json();
+    const text = await decryptText(password, blob.salt, blob.iv, blob.data);
+    // Success: tell the server it was opened (burns the ciphertext if mode=once)
+    const r = await fetch(`/share/${sid}/opened`, { method: 'POST' });
+    const res = await r.json();
+    document.getElementById('secret-text').textContent = text;
+    document.getElementById('burn-note').textContent = res.burned
+      ? 'This secret has now been deleted — it can never be read again.'
+      : '';
+    form.classList.add('hidden');
+    document.getElementById('secret-box').classList.remove('hidden');
+  }
+
+  if (hasPassword) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.classList.add('hidden');
+      try {
+        await unlock(document.getElementById('password').value);
+      } catch (err) {
+        err.textContent = 'Wrong password (or the secret is gone). Try again.';
+        err.classList.remove('hidden');
+      }
+    });
+  } else {
+    // Password-less secret: the key travels in the URL fragment (#k=...),
+    // which is never sent to the server.
+    const m = location.hash.match(/k=([A-Za-z0-9_-]+)/);
+    if (!m) {
+      err.textContent = 'This link is incomplete: the key after the "#" is missing. Ask the sender for the complete link.';
       err.classList.remove('hidden');
+    } else {
+      unlock(m[1]).catch(() => {
+        err.textContent = 'Could not decrypt — the link may be incomplete or the secret is gone.';
+        err.classList.remove('hidden');
+      });
     }
-  });
+  }
 </script>
 {% endblock %}

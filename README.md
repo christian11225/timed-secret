@@ -3,8 +3,31 @@
 A small, fruity one-time-secret web app. Share a secret text and get two links:
 
 1. **A status link** (for you) — shows whether the secret has been opened yet.
-2. **A share link** (for the recipient) — shows a button; the recipient must enter
-   the password you chose before the text is revealed.
+2. **A share link** (for the recipient) — shows the terms of the secret (one-time,
+   expiry date, password required or not) and a button to reveal the text.
+
+## Dashboard
+
+Optionally attach a secret to a **username** (no password — the username alone is the
+"key", so pick an unguessable one and keep it private). The dashboard at `/dashboard`
+shows an overview of all secrets shared under that username: title, status
+(waiting / opened / expired), creation/open/expiry times and the share & status links.
+It never shows the secret text itself. When creating a secret with a username that
+already exists, the secret is added to that account ("this account already exists");
+a new username creates a new account automatically.
+
+## Optional title
+
+Each secret can get a **title** so you can tell them apart in the dashboard.
+⚠️ The title is stored **unencrypted** — never put anything sensitive in it.
+
+## Optional password
+
+By default the recipient must enter a password to decrypt. You can also create a
+secret **without a password** (less secure: anyone with the share link can read it).
+In that case a random key is generated in the browser and carried in the share link's
+URL fragment (`#k=...`), which is never sent to the server — the server still only
+stores ciphertext.
 
 ## Deletion options
 
