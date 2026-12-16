@@ -6,7 +6,7 @@
 {% if items %}
 <table class="dash">
   <thead>
-    <tr><th>Title</th><th>Status</th><th>Created</th><th>Opened</th><th>Expires</th><th>Links</th></tr>
+    <tr><th>Title</th><th>Status</th><th>Link</th><th>Created</th><th>Opened</th><th>Expires</th><th>Links</th></tr>
   </thead>
   <tbody>
   {% for it in items %}
@@ -19,12 +19,16 @@
         {% elif it.state == 'revoked' %}<span class="pill revoked">Revoked</span>
         {% else %}<span class="pill not_found">Gone</span>{% endif %}
       </td>
+      <td>
+        {% if it.available %}<span class="pill open">Open</span>
+        {% else %}<span class="pill deleted">Deleted</span>{% endif %}
+      </td>
       <td>{{ it.created_at }}</td>
       <td>{{ it.opened_at or '—' }}</td>
       <td>{% if it.mode == 'time' and it.expires_at %}{{ it.expires_at }}{% elif it.mode == 'once' %}after first read{% else %}never{% endif %}</td>
       <td class="links">
         <a href="{{ it.status_url }}">status</a>
-        {% if it.state == 'waiting' or it.state == 'opened' %}
+        {% if it.available %}
         <form method="post" action="{{ it.revoke_url }}" class="revoke-form"
               onsubmit="return confirm('Revoke this secret? The share link stops working immediately and the secret is deleted.');">
           <button type="submit" class="btn revoke">Revoke</button>

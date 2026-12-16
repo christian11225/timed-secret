@@ -338,6 +338,7 @@ def dashboard(username):
             "expires_at": row["expires_at"],
             "opened_at": row["opened_at"],
             "state": status_of(row),
+            "available": is_available(row),
             # Deliberately NO share_url here: the dashboard has no password, so a
             # guessed username must never be able to open the secret itself.
             # The status link only shows whether it was opened.
