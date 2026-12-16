@@ -16,6 +16,7 @@
         {% if it.state == 'waiting' %}<span class="pill waiting">Waiting</span>
         {% elif it.state == 'opened' %}<span class="pill opened">Opened</span>
         {% elif it.state == 'expired' %}<span class="pill expired">Expired</span>
+        {% elif it.state == 'revoked' %}<span class="pill revoked">Revoked</span>
         {% else %}<span class="pill not_found">Gone</span>{% endif %}
       </td>
       <td>{{ it.created_at }}</td>
@@ -23,6 +24,12 @@
       <td>{% if it.mode == 'time' and it.expires_at %}{{ it.expires_at }}{% elif it.mode == 'once' %}after first read{% else %}never{% endif %}</td>
       <td class="links">
         <a href="{{ it.status_url }}">status</a>
+        {% if it.state == 'waiting' or it.state == 'opened' %}
+        <form method="post" action="{{ it.revoke_url }}" class="revoke-form"
+              onsubmit="return confirm('Revoke this secret? The share link stops working immediately and the secret is deleted.');">
+          <button type="submit" class="btn revoke">Revoke</button>
+        </form>
+        {% endif %}
       </td>
     </tr>
   {% endfor %}

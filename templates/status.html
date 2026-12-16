@@ -12,6 +12,9 @@
 {% elif state == 'expired' %}
   <p><span class="pill expired">Expired</span></p>
   <p class="note">This secret expired at {{ expires_at }} and was deleted.</p>
+{% elif state == 'revoked' %}
+  <p><span class="pill revoked">Revoked</span></p>
+  <p class="note">This secret was revoked by its creator and is no longer available.</p>
 {% else %}
   <p><span class="pill not_found">Not found</span></p>
   <p class="note">This secret does not exist (anymore).</p>

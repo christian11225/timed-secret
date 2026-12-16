@@ -133,7 +133,9 @@ pre.secret {
 }
 .pill.waiting { background: var(--orange); }
 .pill.opened { background: var(--kiwi); color: #1b5e20; }
-.pill.expired, .pill.not_found { background: var(--strawberry); }
+.pill.expired, .pill.not_found, .pill.revoked { background: var(--strawberry); }
+.revoke-form { display: inline; margin-left: .5rem; }
+.btn.revoke { background: var(--strawberry); color: #fff; padding: .15rem .6rem; font-size: .85rem; }
 
 .note { color: #8a7a93; font-size: 0.95rem; }
 

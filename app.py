@@ -60,6 +60,8 @@ def init_db():
         con.execute("ALTER TABLE secrets ADD COLUMN username TEXT")
     if "has_password" not in cols:
         con.execute("ALTER TABLE secrets ADD COLUMN has_password INTEGER NOT NULL DEFAULT 1")
+    if "revoked_at" not in cols:
+        con.execute("ALTER TABLE secrets ADD COLUMN revoked_at TEXT")
     con.commit()
     con.close()
 
@@ -75,6 +77,10 @@ def sweep_expired():
             "WHERE mode = ? AND expires_at IS NOT NULL AND expires_at <= ? AND data != ''",
             (MODE_TIME, now),
         )
+        con.execute(
+            "UPDATE secrets SET data = '', salt = '', iv = '' "
+            "WHERE revoked_at IS NOT NULL AND data != ''"
+        )
         con.commit()
         con.close()
 
@@ -87,8 +93,8 @@ def load_secret(sid):
 
 
 def is_available(row):
-    """Available if it exists and is not yet read (once) or expired (time)."""
-    if row is None or row["data"] == "":
+    """Available if it exists, is not revoked, and is not yet read (once) or expired (time)."""
+    if row is None or row["data"] == "" or row["revoked_at"]:
         return False
     if row["mode"] == MODE_ONCE and row["opened_at"]:
         return False
@@ -101,6 +107,8 @@ def is_available(row):
 def status_of(row):
     if row is None:
         return "not_found"
+    if row["revoked_at"]:
+        return "revoked"
     if row["mode"] == MODE_ONCE and row["opened_at"]:
         return "opened"
     if row["mode"] == MODE_TIME and row["expires_at"] and datetime.now() > datetime.fromisoformat(row["expires_at"]):
@@ -334,8 +342,32 @@ def dashboard(username):
             # guessed username must never be able to open the secret itself.
             # The status link only shows whether it was opened.
             "status_url": f"{base}{url_for('status', sid=row['id'])}",
+            "revoke_url": url_for("revoke", username=user["username"], sid=row["id"]),
         })
     return render_template("dashboard.html", username=user["username"], items=items)
+
+
+@app.route("/dashboard/<username>/revoke/<sid>", methods=["POST"])
+def revoke(username, sid):
+    """Revoke a secret: mark it revoked and wipe the ciphertext immediately."""
+    user = get_user(username)
+    if user is None:
+        return render_template("dashboard_login.html", error="No dashboard found for this username."), 404
+    con = get_db()
+    row = con.execute(
+        "SELECT * FROM secrets WHERE id = ? AND username = ? COLLATE NOCASE", (sid, user["username"])
+    ).fetchone()
+    if row is None:
+        con.close()
+        return jsonify({"error": "not_found"}), 404
+    now = datetime.now().isoformat(timespec="seconds")
+    con.execute(
+        "UPDATE secrets SET revoked_at = ?, data = '', salt = '', iv = '' WHERE id = ?",
+        (now, sid),
+    )
+    con.commit()
+    con.close()
+    return redirect(url_for("dashboard", username=user["username"]))
 
 
 init_db()
