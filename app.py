@@ -6,13 +6,45 @@ import threading
 import time
 from datetime import datetime
 
-from flask import Flask, jsonify, redirect, render_template, request, url_for
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+app.config["MAX_CONTENT_LENGTH"] = 600 * 1024
+app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+
+
+@app.after_request
+def security_headers(resp):
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    resp.headers.setdefault("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'; frame-ancestors 'none'")
+    if request.path.startswith("/share/") or request.path.startswith("/s/"):
+        resp.headers.setdefault("Cache-Control", "no-store")
+    return resp
 
 DB_PATH = os.environ.get("DB_PATH", "/data/secrets.db")
+
+
+def _load_secret_key():
+    sk = os.environ.get("SECRET_KEY")
+    if sk:
+        return sk
+    keyfile = os.path.join(os.path.dirname(DB_PATH) or ".", ".secret_key")
+    try:
+        with open(keyfile) as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        k = secrets.token_hex(32)
+        with open(keyfile, "w") as f:
+            f.write(k)
+        os.chmod(keyfile, 0o600)
+        return k
+
+
+app.secret_key = _load_secret_key()
 # Ciphertext is base64 (AES-GCM adds a 16-byte tag); allow generous input.
 MAX_DATA = 500_000
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,40}$")
@@ -23,8 +55,10 @@ MODE_NEVER = "never"  # keep forever
 
 
 def get_db():
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(DB_PATH, timeout=10)
     con.row_factory = sqlite3.Row
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("PRAGMA busy_timeout=10000")
     return con
 
 
@@ -62,6 +96,11 @@ def init_db():
         con.execute("ALTER TABLE secrets ADD COLUMN has_password INTEGER NOT NULL DEFAULT 1")
     if "revoked_at" not in cols:
         con.execute("ALTER TABLE secrets ADD COLUMN revoked_at TEXT")
+    if "status_id" not in cols:
+        con.execute("ALTER TABLE secrets ADD COLUMN status_id TEXT")
+        # backfill existing rows with a fresh random status_id
+        for r in con.execute("SELECT id FROM secrets WHERE status_id IS NULL").fetchall():
+            con.execute("UPDATE secrets SET status_id = ? WHERE id = ?", (secrets.token_urlsafe(12), r["id"]))
     con.commit()
     con.close()
 
@@ -191,36 +230,38 @@ def create():
             return render_template("index.html", error="Invalid expiry date."), 400
 
     sid = secrets.token_urlsafe(12)
+    status_id = secrets.token_urlsafe(12)  # separate id for status/revoke URLs (never the share id)
     con = get_db()
     con.execute(
-        "INSERT INTO secrets (id, data, salt, iv, mode, created_at, expires_at, title, username, has_password) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (sid, data, salt, iv, mode, datetime.now().isoformat(timespec="seconds"),
+        "INSERT INTO secrets (id, status_id, data, salt, iv, mode, created_at, expires_at, title, username, has_password) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (sid, status_id, data, salt, iv, mode, datetime.now().isoformat(timespec="seconds"),
          expires_at, title, username, has_password),
     )
     con.commit()
     con.close()
 
     base = request.host_url.rstrip("/")
-    share_url = f"{base}{url_for('share', sid=sid)}"
-    if not has_password and fragment:
-        share_url += f"#{fragment}"
-    return render_template(
-        "created.html",
-        status_url=f"{base}{url_for('status', sid=sid)}",
-        share_url=share_url,
-        mode=mode,
-        expires_at=expires_at,
-        has_password=bool(has_password),
-        account_note=account_note,
-        username=username,
-        title=title,
-    )
+    result = {
+        "status_url": f"{base}{url_for('status', status_id=status_id)}",
+        "share_url": f"{base}{url_for('share', sid=sid)}",
+        "mode": mode,
+        "expires_at": expires_at,
+        "has_password": bool(has_password),
+        "account_note": account_note,
+        "username": username,
+        "title": title,
+    }
+    if request.accept_mimetypes.accept_json and not request.accept_mimetypes.accept_html:
+        return jsonify(result)
+    return render_template("created.html", **result)
 
 
-@app.route("/s/<sid>")
-def status(sid):
-    row = load_secret(sid)
+@app.route("/s/<status_id>")
+def status(status_id):
+    con = get_db()
+    row = con.execute("SELECT * FROM secrets WHERE status_id = ?", (status_id,)).fetchone()
+    con.close()
     return render_template(
         "status.html",
         state=status_of(row),
@@ -246,12 +287,50 @@ def share(sid):
     )
 
 
+_fetch_log = {}
+FETCH_LIMIT = 10  # per sid per hour
+
+
+def fetch_allowed(sid):
+    now = time.time()
+    lst = [t for t in _fetch_log.get(sid, []) if now - t < 3600]
+    if len(lst) >= FETCH_LIMIT:
+        return False
+    lst.append(now)
+    _fetch_log[sid] = lst
+    return True
+
+
 @app.route("/share/<sid>/data")
 def share_data(sid):
-    """Returns only the ciphertext material — the server never sees the key."""
+    """Returns only the ciphertext material — the server never sees the key.
+
+    Password-less secrets are burned atomically server-side on first fetch
+    (BEGIN IMMEDIATE), so the ciphertext exists exactly once.
+    """
+    if not fetch_allowed(sid):
+        return jsonify({"error": "rate limited"}), 429
     row = load_secret(sid)
     if not is_available(row):
         return jsonify({"error": "gone"}), 404
+    if not row["has_password"]:
+        con = get_db()
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            row2 = con.execute("SELECT * FROM secrets WHERE id = ?", (sid,)).fetchone()
+            if not is_available(row2):
+                con.rollback()
+                con.close()
+                return jsonify({"error": "gone"}), 404
+            payload = {"salt": row2["salt"], "iv": row2["iv"], "data": row2["data"],
+                       "has_password": False}
+            opened_at = datetime.now().isoformat(timespec="seconds")
+            con.execute("UPDATE secrets SET data = '', salt = '', iv = '', opened_at = ? WHERE id = ?",
+                        (opened_at, sid))
+            con.commit()
+        finally:
+            con.close()
+        return jsonify(payload)
     return jsonify({
         "salt": row["salt"],
         "iv": row["iv"],
@@ -288,9 +367,24 @@ def opened(sid):
     return jsonify({"ok": True, "burned": row["mode"] == MODE_ONCE})
 
 
+_usercheck_log = {}
+
+
+def _rl(key, limit=10, window=60):
+    now = time.time()
+    lst = [t for t in _usercheck_log.get(key, []) if now - t < window]
+    if len(lst) >= limit:
+        return False
+    lst.append(now)
+    _usercheck_log[key] = lst
+    return True
+
+
 @app.route("/check_username")
 def check_username():
     """Live availability check for the dashboard username field on the homepage."""
+    if not _rl("ip:" + (request.remote_addr or "?")):
+        return jsonify({"valid": False, "exists": False, "message": "Too many requests."}), 429
     username = (request.args.get("username") or "").strip()
     if not USERNAME_RE.match(username):
         return jsonify({"valid": False, "exists": False,
@@ -342,21 +436,35 @@ def dashboard(username):
             # Deliberately NO share_url here: the dashboard has no password, so a
             # guessed username must never be able to open the secret itself.
             # The status link only shows whether it was opened.
-            "status_url": f"{base}{url_for('status', sid=row['id'])}",
-            "revoke_url": url_for("revoke", username=user["username"], sid=row["id"]),
+            "status_url": f"{base}{url_for('status', status_id=row['status_id'])}",
+            "revoke_url": url_for("revoke", username=user["username"], status_id=row["status_id"]),
         })
     return render_template("dashboard.html", username=user["username"], items=items)
 
 
-@app.route("/dashboard/<username>/revoke/<sid>", methods=["POST"])
-def revoke(username, sid):
+def csrf_token():
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_hex(16)
+    return session["csrf"]
+
+
+@app.context_processor
+def inject_csrf():
+    return {"csrf_token": csrf_token}
+
+
+@app.route("/dashboard/<username>/revoke/<status_id>", methods=["POST"])
+def revoke(username, status_id):
     """Revoke a secret: mark it revoked and wipe the ciphertext immediately."""
+    tok = request.form.get("csrf") or ""
+    if not tok or not secrets.compare_digest(tok, session.get("csrf", "")):
+        return jsonify({"error": "invalid csrf"}), 400
     user = get_user(username)
     if user is None:
         return render_template("dashboard_login.html", error="No dashboard found for this username."), 404
     con = get_db()
     row = con.execute(
-        "SELECT * FROM secrets WHERE id = ? AND username = ? COLLATE NOCASE", (sid, user["username"])
+        "SELECT * FROM secrets WHERE status_id = ? AND username = ? COLLATE NOCASE", (status_id, user["username"])
     ).fetchone()
     if row is None:
         con.close()
@@ -364,7 +472,7 @@ def revoke(username, sid):
     now = datetime.now().isoformat(timespec="seconds")
     con.execute(
         "UPDATE secrets SET revoked_at = ?, data = '', salt = '', iv = '' WHERE id = ?",
-        (now, sid),
+        (now, row["id"]),
     )
     con.commit()
     con.close()
@@ -372,7 +480,20 @@ def revoke(username, sid):
 
 
 init_db()
-threading.Thread(target=sweep_expired, daemon=True).start()
+
+
+def start_sweeper_once():
+    import fcntl
+    lockfile = os.path.join(os.path.dirname(DB_PATH) or ".", ".sweeper.lock")
+    fh = open(lockfile, "w")
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return
+    threading.Thread(target=sweep_expired, daemon=True).start()
+
+
+start_sweeper_once()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=80)

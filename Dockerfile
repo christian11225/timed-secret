@@ -14,4 +14,6 @@ COPY . .
 ENV DB_PATH=/data/secrets.db
 EXPOSE 80
 
+RUN useradd -m -u 10001 appuser && mkdir -p /data && chown -R appuser /data
+USER appuser
 CMD ["gunicorn", "-b", "0.0.0.0:80", "-w", "2", "--timeout", "60", "app:app"]

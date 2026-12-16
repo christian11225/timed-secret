@@ -46,10 +46,13 @@
   <input type="hidden" name="data" id="f-data">
   <input type="hidden" name="salt" id="f-salt">
   <input type="hidden" name="iv" id="f-iv">
-  <input type="hidden" name="fragment" id="f-fragment">
 
   <button type="submit">Create secret links</button>
 </form>
+<div id="result" class="hidden" style="margin-top:18px">
+  <p><strong>Share link:</strong> <code id="result-share"></code></p>
+  <p><strong>Status link:</strong> <code id="result-status"></code></p>
+</div>
 
 <p class="note" style="margin-top:26px">Already shared secrets? <a href="{{ url_for('dashboard_login') }}"><strong>Open your dashboard</strong></a> with your username.</p>
 
@@ -137,11 +140,24 @@
       alert('Encryption failed in this browser: ' + err.message);
       return;
     }
-    document.getElementById('f-data').value = enc.data;
-    document.getElementById('f-salt').value = enc.salt;
-    document.getElementById('f-iv').value = enc.iv;
-    document.getElementById('f-fragment').value = fragment;
-    e.target.submit();
+    // Send ONLY ciphertext + metadata. The fragment (key) stays client-side.
+    const fd = new FormData(e.target);
+    fd.delete('fragment');
+    fd.set('data', enc.data); fd.set('salt', enc.salt); fd.set('iv', enc.iv);
+    const resp = await fetch(e.target.action, {
+      method: 'POST',
+      headers: { 'Accept': 'application/json' },
+      body: fd,
+    });
+    const res = await resp.json();
+    if (!resp.ok) { alert(res.error || 'Something went wrong — please try again.'); return; }
+    let shareUrl = res.share_url;
+    if (fragment) shareUrl += '#' + fragment;  // key only ever appended in the browser
+    const box = document.getElementById('result');
+    document.getElementById('result-share').textContent = shareUrl;
+    document.getElementById('result-status').textContent = res.status_url;
+    document.getElementById('secret-form').classList.add('hidden');
+    box.classList.remove('hidden');
   });
 </script>
 {% endblock %}

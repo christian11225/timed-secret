@@ -58,8 +58,8 @@
       err.classList.add('hidden');
       try {
         await unlock(document.getElementById('password').value);
-      } catch (err) {
-        err.textContent = (err && err.message && err.message.startsWith('WEBCRYPTO_UNAVAILABLE'))
+      } catch (e) {
+        err.textContent = (e && e.message && e.message.startsWith('WEBCRYPTO_UNAVAILABLE'))
           ? 'This secret needs a secure context (HTTPS) in this browser — open the link via https://ts.leiden.help instead.'
           : 'Wrong password (or the secret is gone). Try again.';
         err.classList.remove('hidden');

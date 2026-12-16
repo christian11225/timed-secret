@@ -15,12 +15,11 @@ function hasSubtle() {
 }
 
 function randomBytes(len) {
-  const b = new Uint8Array(len);
-  if (window.crypto && crypto.getRandomValues) {
-    crypto.getRandomValues(b);
-  } else {
-    for (let i = 0; i < len; i++) b[i] = Math.floor(Math.random() * 256);
+  if (!window.crypto || !crypto.getRandomValues) {
+    throw new Error('WEBCRYPTO_UNAVAILABLE');
   }
+  const b = new Uint8Array(len);
+  crypto.getRandomValues(b);
   return b;
 }
 
@@ -92,7 +91,8 @@ function pbkdf2Fallback(password, saltB64) {
 
 function encryptCBC(password, text, salt, iv) {
   const saltB64 = bytesToB64(salt);
-  const ivB64 = bytesToB64(iv);
+  const iv16 = randomBytes(16);  // AES-CBC requires a 16-byte IV
+  const ivB64 = bytesToB64(iv16);
   const dk = pbkdf2Fallback(password, saltB64);
   const encKey = CryptoJS.lib.WordArray.create(dk.words.slice(0, 8));
   const macKey = CryptoJS.lib.WordArray.create(dk.words.slice(8, 16));

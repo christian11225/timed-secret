@@ -31,7 +31,7 @@
       <td class="links">
         <a href="{{ it.status_url }}">status</a>
         {% if it.available %}
-        <form method="post" action="{{ it.revoke_url }}" class="revoke-form"
+        <form method="post" action="{{ it.revoke_url }}" class="revoke-form"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
               onsubmit="return confirm('Revoke this secret? The share link stops working immediately and the secret is deleted.');">
           <button type="submit" class="btn revoke">Revoke</button>
         </form>
