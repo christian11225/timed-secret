@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Timed Secret — fruity &amp; fresh</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=5">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=6">
 </head>
 <body>
   <a class="home-link" href="{{ url_for('index') }}" title="Back to the homepage">🏠 Home</a>
   <a class="dash-link" href="{{ url_for('dashboard_login') }}" title="Open your dashboard">📊 Dashboard</a>
-  <main class="card">
+  <main class="card {% block card_class %}{% endblock %}">
     {% block content %}{% endblock %}
   </main>
   <footer class="foot">ts.leiden.help &middot; secrets that stay secret</footer>

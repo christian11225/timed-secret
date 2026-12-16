@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% block card_class %}wide{% endblock %}
 {% block content %}
 <h1>Dashboard of {{ username }}</h1>
 <p class="sub">Overview of your shared secrets. Titles are stored <strong>unencrypted</strong> — only you (anyone with this username) can see this page, and the secret texts themselves are never shown here. For safety, share links are <strong>not</strong> listed — only status links (read-status only).</p>
 
 {% if items %}
+<div class="table-wrap">
 <table class="dash">
   <thead>
     <tr><th>Title</th><th>Status</th><th>Link</th><th>Created</th><th>Opened</th><th>Expires</th><th>Links</th></tr>
@@ -39,6 +41,7 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% else %}
 <p class="note">No secrets shared under this username yet.</p>
 {% endif %}
